@@ -46,3 +46,42 @@ app://appid-1,Multi-origin Active-Active Demo (US-East),Pending
 app://appid-2,Multi-origin Active-Active Demo (US-West),Pending
 idp://idpid-1,Bogus IdP to test EME-365,Pending
 ```
+
+## Certificate deployment (DecoupleCertAppFeatureKey)
+
+When `DecoupleCertAppFeatureKey` is enabled for the tenant, a Custom certificate is deployed on its own,
+without redeploying the applications and IdPs that use it. Other certificate types still need
+the applications and IdPs to be deployed.
+
+`--deployafter` detects the feature automatically. If enabled, the rotation triggers the certificate
+deployment only. If not enabled, it falls back to the IdP then application deployment described above.
+
+```
+$ akamai eaa certificate crt://certificate-UUID rotate --key ~/certs/mycert.key --cert ~/certs/mycert.cert --deployafter
+Rotating certificate certificate-UUID...
+Certificate CN: *.akamaidemo.net (*.akamaidemo.net Lets Encrypt)
+Certificate certificate-UUID updated, 3 application/IdP(s) have been marked ready for deployment.
+Certificate certificate-UUID deployment in progress.
+Use 'akamai eaa cert crt://certificate-UUID status' to monitor the progress.
+```
+
+To deploy a certificate without rotating it:
+
+```
+$ akamai eaa certificate crt://certificate-UUID deploy
+```
+
+The command fails if `DecoupleCertAppFeatureKey` is not enabled for the tenant.
+
+The `status` command also shows the certificate deployment status per POP (`InProgress`, `Completed` or `Failed`):
+
+```bash
+$ akamai eaa cert crt://certificate-UUID status
+#Certificate POP,status
+US-East,Completed
+US-West,InProgress
+#App/IdP ID,name,status
+app://appid-1,Multi-origin Active-Active Demo (US-East),Deployed
+app://appid-2,Multi-origin Active-Active Demo (US-West),Deployed
+idp://idpid-1,Bogus IdP to test EME-365,Deployed
+```
