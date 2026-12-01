@@ -28,7 +28,7 @@ To trigger the re-deployment of all impacted applications and IdP, add the ``--d
 $ akamai eaa certificate crt://certificate-UUID rotate --key ~/certs/mycert.key --cert ~/certs/mycert.cert --deployafter
 Rotating certificate certificate-UUID...
 Certificate CN: *.akamaidemo.net (*.akamaidemo.net Lets Encrypt)
-Certificate certificate-UUID updated, 3 application/IdP(s) have been marked ready for deployment.
+Certificate certificate-UUID updated, used by 3 application/IdP(s).
 Deploying IdP Bogus IdP to test EME-365 (idp://idpid-1)...
 Waiting 600 seconds for IdP deployment before deploying applications...
 Deploying application Multi-origin Active-Active Demo (US-East) (app://appid-1)...
@@ -60,18 +60,18 @@ deployment only. If not enabled, it falls back to the IdP then application deplo
 $ akamai eaa certificate crt://certificate-UUID rotate --key ~/certs/mycert.key --cert ~/certs/mycert.cert --deployafter
 Rotating certificate certificate-UUID...
 Certificate CN: *.akamaidemo.net (*.akamaidemo.net Lets Encrypt)
-Certificate certificate-UUID updated, 3 application/IdP(s) have been marked ready for deployment.
+Certificate certificate-UUID updated, used by 3 application/IdP(s).
 Certificate certificate-UUID deployment in progress.
 Use 'akamai eaa cert crt://certificate-UUID status' to monitor the progress.
 ```
 
-To deploy a certificate without rotating it:
+To deploy a Custom certificate without rotating it:
 
 ```
 $ akamai eaa certificate crt://certificate-UUID deploy
 ```
 
-The command fails if `DecoupleCertAppFeatureKey` is not enabled for the tenant.
+The command fails if `DecoupleCertAppFeatureKey` is not enabled for the tenant or the certificate is not a Custom certificate.
 
 The `status` command also shows the certificate deployment status per POP (`InProgress`, `Completed` or `Failed`):
 
