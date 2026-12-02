@@ -108,7 +108,7 @@ class CertificateAPI(BaseAPI):
         put_resp = self.put(api_url, json=payload, params={'expand': 'true', 'limit': 0})
         if put_resp.status_code == 200:
             new_cert = put_resp.json()
-            # With DecoupleCertAppFeatureKey, Custom certificates are deployed on their own
+            # With independent certificate deployment enabled, Custom certificates are deployed on their own
             # and the App/IdP are not marked ready for deployment
             cli.footer("Certificate %s updated, used by %s application/IdP(s)." %
                        (cert_moniker.uuid, new_cert.get('app_count')))
@@ -170,7 +170,7 @@ class CertificateAPI(BaseAPI):
 
     def deploy(self):
         """
-        Deploy a Custom certificate, only for tenants with DecoupleCertAppFeatureKey enabled.
+        Deploy a Custom certificate, only for tenants with independent certificate deployment enabled.
         """
         cert_moniker = EAAItem(self._config.certificate_id)
         get_resp = self.get('mgmt-pop/certificates/{certificate_id}'.format(certificate_id=cert_moniker.uuid))
@@ -183,20 +183,20 @@ class CertificateAPI(BaseAPI):
                             "Deploy the applications and IdPs using the certificate instead.")
             cli.exit(2)
         if not self.deploycert(cert_moniker.uuid):
-            cli.print_error("Certificate deployment not available: "
-                            "DecoupleCertAppFeatureKey not enabled for this tenant. "
+            cli.print_error("Independent certificate deployment not available: "
+                            "this tenant requires a configuration that can be enabled by Akamai Support. "
                             "Deploy the applications and IdPs using the certificate instead.")
             cli.exit(2)
 
     def deploycert(self, certid):
         """
-        Trigger the certificate deployment using DecoupleCertAppFeatureKey.
-        Return False if the feature key is not enabled for the tenant
-        or the API does not support certificate deployment.
+        Trigger the independent certificate deployment.
+        Return False if independent certificate deployment is not enabled for the tenant
+        or the API does not support independent certificate deployment.
         """
         deploy_resp = self.post('mgmt-pop/certificates/{certificate_id}/deploy'.format(certificate_id=certid),
                                 json={})
-        if deploy_resp.status_code == 403 and "DecoupleCertAppFeatureKey" in deploy_resp.text:
+        if deploy_resp.status_code == 403 and "is not enabled for tenant" in deploy_resp.text:
             return False
         if deploy_resp.status_code == 404:
             return False
@@ -210,7 +210,7 @@ class CertificateAPI(BaseAPI):
 
     def deploystatus(self, certid):
         """
-        Per-POP deployment status of the certificate (DecoupleCertAppFeatureKey).
+        Per-POP deployment status of the certificate.
         Return an empty list if the certificate is not found.
         """
         page_size = 1000  # API max_limit for certificates
@@ -234,10 +234,10 @@ class CertificateAPI(BaseAPI):
 
     def deployafter(self, certid, cert_type):
         """
-        Trigger deployment of the certificate if DecoupleCertAppFeatureKey is enabled,
+        Trigger deployment of the certificate if independent certificate deployment is enabled,
         otherwise deployment request of all IdP then Apps using the certificate.
         """
-        # EAA decouples only Custom certificates, other types still need App/IdP deployment
+        # Only Custom certificates are deployed on their own, other types still need App/IdP deployment
         if cert_type == CertificateAPI.Type.Custom.value and self.deploycert(certid):
             return
         idp_api = IdentityProviderAPI(config)

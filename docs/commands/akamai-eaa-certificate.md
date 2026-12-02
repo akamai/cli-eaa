@@ -47,9 +47,11 @@ app://appid-2,Multi-origin Active-Active Demo (US-West),Pending
 idp://idpid-1,Bogus IdP to test EME-365,Pending
 ```
 
-## Certificate deployment (DecoupleCertAppFeatureKey)
+## Independent certificate deployment
 
-When `DecoupleCertAppFeatureKey` is enabled for the tenant, a Custom certificate is deployed on its own,
+> **Note:** independent certificate deployment requires a specific tenant configuration that can be enabled by Akamai Support.
+
+When independent certificate deployment is enabled for the tenant, a Custom certificate is deployed on its own,
 without redeploying the applications and IdPs that use it. Other certificate types still need
 the applications and IdPs to be deployed.
 
@@ -71,9 +73,9 @@ To deploy a Custom certificate without rotating it:
 $ akamai eaa certificate crt://certificate-UUID deploy
 ```
 
-The command fails if `DecoupleCertAppFeatureKey` is not enabled for the tenant or the certificate is not a Custom certificate.
+The command fails if independent certificate deployment is not enabled for the tenant or the certificate is not a Custom certificate.
 
-The `status` command also shows the certificate deployment status per POP (`InProgress`, `Completed` or `Failed`):
+The `status` command also shows the independent certificate deployment status per POP (`InProgress`, `Completed` or `Failed`):
 
 ```bash
 $ akamai eaa cert crt://certificate-UUID status
