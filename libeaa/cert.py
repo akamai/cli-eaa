@@ -41,6 +41,11 @@ class CertificateAPI(BaseAPI):
         SelfSigned = 5
         CertificateAuthority = 6
 
+    class DeployStatus(Enum):
+        InProgress = 1
+        Completed = 2
+        Failed = 3
+
     def __init__(self, config):
         super(CertificateAPI, self).__init__(config, api=BaseAPI.API_Version.OpenAPI)
 
@@ -103,13 +108,14 @@ class CertificateAPI(BaseAPI):
         put_resp = self.put(api_url, json=payload, params={'expand': 'true', 'limit': 0})
         if put_resp.status_code == 200:
             new_cert = put_resp.json()
-            cli.footer(("Certificate %s updated, %s application/IdP(s) "
-                        "have been marked ready for deployment.") %
+            # With independent certificate deployment enabled, Custom certificates are deployed on their own
+            # and the App/IdP are not marked ready for deployment
+            cli.footer("Certificate %s updated, used by %s application/IdP(s)." %
                        (cert_moniker.uuid, new_cert.get('app_count')))
             if self._config.deployafter:
-                self.deployafter(cert_moniker.uuid)
+                self.deployafter(cert_moniker.uuid, payload['cert_type'])
             else:
-                cli.footer("Please deploy at your convience.")
+                cli.footer("Please deploy the certificate or the application/IdP(s) at your convenience.")
         else:
             cli.print_error("Error rotating certificate, see response below:")
             cli.print_error(put_resp.text)
@@ -120,6 +126,15 @@ class CertificateAPI(BaseAPI):
         Display status for a particular certificate.
         """
         cert_moniker = EAAItem(self._config.certificate_id)
+        deploy_status = self.deploystatus(cert_moniker.uuid)
+        if deploy_status:
+            cli.header("#Certificate POP,status")
+            for pop in deploy_status:
+                try:
+                    pop_status = CertificateAPI.DeployStatus(pop.get('status')).name
+                except ValueError:
+                    pop_status = pop.get('status')
+                cli.print("%s,%s" % (pop.get('pop_name'), pop_status))
         cli.header("#App/IdP ID,name,status")
         app_api = ApplicationAPI(config)
         for app_id, app_name in self.findappsbycert(cert_moniker.uuid):
@@ -153,10 +168,78 @@ class CertificateAPI(BaseAPI):
             if i.get('cert') == certid:
                 yield (EAAItem("idp://%s" % i.get('uuid_url')), i.get('name'))
 
-    def deployafter(self, certid):
+    def deploy(self):
         """
-        Trigger deployment request of all Apps and IdP using the certificate.
+        Deploy a Custom certificate, only for tenants with independent certificate deployment enabled.
         """
+        cert_moniker = EAAItem(self._config.certificate_id)
+        get_resp = self.get('mgmt-pop/certificates/{certificate_id}'.format(certificate_id=cert_moniker.uuid))
+        if get_resp.status_code != 200:
+            cli.print_error("Certificate %s not found." % cert_moniker.uuid)
+            cli.exit(2)
+        cert_type = get_resp.json().get('cert_type')
+        if cert_type != CertificateAPI.Type.Custom.value:
+            cli.print_error("Only Custom certificates can be deployed on their own. "
+                            "Deploy the applications and IdPs using the certificate instead.")
+            cli.exit(2)
+        if not self.deploycert(cert_moniker.uuid):
+            cli.print_error("Independent certificate deployment not available: "
+                            "this tenant requires a configuration that can be enabled by Akamai Support. "
+                            "Deploy the applications and IdPs using the certificate instead.")
+            cli.exit(2)
+
+    def deploycert(self, certid):
+        """
+        Trigger the independent certificate deployment.
+        Return False if independent certificate deployment is not enabled for the tenant
+        or the API does not support independent certificate deployment.
+        """
+        deploy_resp = self.post('mgmt-pop/certificates/{certificate_id}/deploy'.format(certificate_id=certid),
+                                json={})
+        if deploy_resp.status_code == 403 and "is not enabled for tenant" in deploy_resp.text:
+            return False
+        if deploy_resp.status_code == 404:
+            return False
+        if deploy_resp.status_code != 200:
+            cli.print_error("Error deploying certificate %s, see response below:" % certid)
+            cli.print_error(deploy_resp.text)
+            cli.exit(2)
+        cli.print("Certificate %s deployment in progress." % certid)
+        cli.print("Use 'akamai eaa cert crt://%s status' to monitor the progress." % certid)
+        return True
+
+    def deploystatus(self, certid):
+        """
+        Per-POP deployment status of the certificate.
+        Return an empty list if the certificate is not found.
+        """
+        page_size = 1000  # API max_limit for certificates
+        offset = 0
+        total_count = None
+        while total_count is None or offset < total_count:
+            resp = self.get('mgmt-pop/certificates/thin', params={'limit': page_size, 'offset': offset})
+            if resp.status_code != 200:
+                return []
+            resj = resp.json()
+            objects = resj.get('objects', [])
+            if total_count is None:
+                total_count = resj.get('meta', {}).get('total_count', 0)
+            for c in objects:
+                if c.get('uuid_url') == certid:
+                    return c.get('deploy_status', [])
+            offset += len(objects)
+            if not objects:
+                break
+        return []
+
+    def deployafter(self, certid, cert_type):
+        """
+        Trigger deployment of the certificate if independent certificate deployment is enabled,
+        otherwise deployment request of all IdP then Apps using the certificate.
+        """
+        # Only Custom certificates are deployed on their own, other types still need App/IdP deployment
+        if cert_type == CertificateAPI.Type.Custom.value and self.deploycert(certid):
+            return
         idp_api = IdentityProviderAPI(config)
         idps = list(self.findidpbycert(certid))
         for idp_id, idp_name in idps:
